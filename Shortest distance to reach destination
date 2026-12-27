@@ -1,0 +1,525 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define N 7
+#define INF 999999
+
+/* Linked-list node: one adjacent campus location */
+typedef struct Edge {
+    int to, distance, accessible, blocked;
+    struct Edge *next;
+} Edge;
+
+typedef struct {
+    char id;
+    char name[30];
+    int safe;
+} Location;
+
+/* Queue for BFS */
+typedef struct {
+    int a[50], front, rear;
+} Queue;
+
+/* Stack for DFS and route reversal */
+typedef struct {
+    int a[50], top;
+} Stack;
+
+/* BST node for searching a campus location by ID */
+typedef struct Tree {
+    int v;
+    struct Tree *left, *right;
+} Tree;
+
+typedef struct {
+    int v, d;
+} Exit;
+
+Edge *graph[N];
+
+Location loc[N] = {
+    {'A',"Main Entrance",0},
+    {'B',"Academic Block",0},
+    {'C',"Library",0},
+    {'D',"Laboratory",0},
+    {'E',"Cafeteria",0},
+    {'X',"Safe Exit 1",1},
+    {'Y',"Safe Exit 2",1}
+};
+
+/* Queue Operations */
+void qinit(Queue *q){
+    q->front = 0;
+    q->rear = -1;
+}
+
+void enqueue(Queue *q,int x){
+    q->a[++q->rear] = x;
+}
+
+int dequeue(Queue *q){
+    return q->a[q->front++];
+}
+
+int qempty(Queue *q){
+    return q->front > q->rear;
+}
+
+/* Stack Operations */
+void sinit(Stack *s){
+    s->top = -1;
+}
+
+void push(Stack *s,int x){
+    s->a[++s->top] = x;
+}
+
+int pop(Stack *s){
+    return s->a[s->top--];
+}
+
+int sempty(Stack *s){
+    return s->top < 0;
+}
+
+/* BST Functions */
+Tree *insert(Tree *r,int v){
+    if(!r){
+        Tree *t = (Tree *)malloc(sizeof(Tree));
+        t->v = v;
+        t->left = t->right = NULL;
+        return t;
+    }
+
+    if(loc[v].id < loc[r->v].id)
+        r->left = insert(r->left,v);
+    else if(loc[v].id > loc[r->v].id)
+        r->right = insert(r->right,v);
+
+    return r;
+}
+
+Tree *search(Tree *r,char id){
+    if(!r || loc[r->v].id == id)
+        return r;
+
+    if(id < loc[r->v].id)
+        return search(r->left,id);
+    else
+        return search(r->right,id);
+}
+
+void freeTree(Tree *r){
+    if(r){
+        freeTree(r->left);
+        freeTree(r->right);
+        free(r);
+    }
+}
+
+/* Graph Functions */
+void addOne(int u,int v,int d,int access){
+    Edge *e = (Edge *)malloc(sizeof(Edge));
+
+    e->to = v;
+    e->distance = d;
+    e->accessible = access;
+    e->blocked = 0;
+
+    e->next = graph[u];
+    graph[u] = e;
+}
+
+void addRoad(int u,int v,int d,int access){
+    addOne(u,v,d,access);
+    addOne(v,u,d,access);
+}
+
+Edge *findEdge(int u,int v){
+    Edge *e = graph[u];
+
+    while(e){
+        if(e->to == v)
+            return e;
+        e = e->next;
+    }
+
+    return NULL;
+}
+
+void updateRoad(int u,int v,int block){
+    Edge *a = findEdge(u,v);
+    Edge *b = findEdge(v,u);
+
+    if(!a || !b){
+        printf("Road does not exist.\n");
+        return;
+    }
+
+    a->blocked = block;
+    b->blocked = block;
+
+    printf("%c-%c is now %s.\n",
+           loc[u].id,
+           loc[v].id,
+           block ? "BLOCKED" : "OPEN");
+}
+
+int usable(Edge *e,int wheelchair){
+    return !e->blocked &&
+           (!wheelchair || e->accessible);
+}
+
+void showLocations(void){
+    int i;
+
+    for(i=0;i<N;i++){
+        printf("%d: %c - %s%s\n",
+            i,
+            loc[i].id,
+            loc[i].name,
+            loc[i].safe ? " (SAFE EXIT)" : "");
+    }
+}
+
+void showGraph(void){
+    int i;
+
+    puts("\nAdjacency List:");
+
+    for(i=0;i<N;i++){
+        Edge *e;
+
+        printf("%c: ",loc[i].id);
+
+        for(e=graph[i]; e; e=e->next){
+            printf("%c(%dm,%s,%s) -> ",
+                loc[e->to].id,
+                e->distance,
+                e->accessible ? "accessible" : "not-accessible",
+                e->blocked ? "blocked" : "open");
+        }
+
+        puts("NULL");
+    }
+}
+
+/* BFS */
+void BFS(int start,int wheelchair){
+    int seen[N]={0};
+    Queue q;
+
+    qinit(&q);
+
+    enqueue(&q,start);
+    seen[start]=1;
+
+    printf("BFS Order: ");
+
+    while(!qempty(&q)){
+        int u = dequeue(&q);
+
+        printf("%c ",loc[u].id);
+
+        Edge *e;
+        for(e=graph[u]; e; e=e->next){
+            if(usable(e,wheelchair) && !seen[e->to]){
+                seen[e->to]=1;
+                enqueue(&q,e->to);
+            }
+        }
+    }
+
+    puts("");
+}
+
+/* DFS */
+void DFS(int start,int wheelchair){
+    int seen[N]={0};
+    Stack s;
+
+    sinit(&s);
+    push(&s,start);
+
+    printf("DFS Order: ");
+
+    while(!sempty(&s)){
+        int u = pop(&s);
+
+        if(seen[u])
+            continue;
+
+        seen[u]=1;
+
+        printf("%c ",loc[u].id);
+
+        Edge *e;
+        for(e=graph[u]; e; e=e->next){
+            if(usable(e,wheelchair) && !seen[e->to])
+                push(&s,e->to);
+        }
+    }
+
+    puts("");
+}
+
+/* Insertion Sort */
+void sortExits(Exit a[],int n){
+    int i;
+
+    for(i=1;i<n;i++){
+        Exit key = a[i];
+        int j=i-1;
+
+        while(j>=0 && a[j].d > key.d){
+            a[j+1]=a[j];
+            j--;
+        }
+
+        a[j+1]=key;
+    }
+}
+
+/* Dijkstra */
+void dijkstra(int start,int wheelchair){
+    int d[N];
+    int parent[N];
+    int done[N]={0};
+    int i;
+
+    for(i=0;i<N;i++){
+        d[i]=INF;
+        parent[i]=-1;
+    }
+
+    d[start]=0;
+
+    for(int k=0;k<N;k++){
+
+        int u=-1;
+
+        for(i=0;i<N;i++){
+            if(!done[i] &&
+              (u==-1 || d[i]<d[u]))
+                u=i;
+        }
+
+        if(u==-1 || d[u]==INF)
+            break;
+
+        done[u]=1;
+
+        Edge *e;
+
+        for(e=graph[u]; e; e=e->next){
+
+            int v=e->to;
+
+            if(usable(e,wheelchair) &&
+               !done[v] &&
+               d[u]+e->distance < d[v]){
+
+                d[v]=d[u]+e->distance;
+                parent[v]=u;
+            }
+        }
+    }
+
+    Exit exits[N];
+    int count=0;
+
+    for(i=0;i<N;i++){
+        if(loc[i].safe && d[i]!=INF){
+            exits[count].v=i;
+            exits[count].d=d[i];
+            count++;
+        }
+    }
+
+    if(count==0){
+        puts("No valid route to any safe exit.");
+        return;
+    }
+
+    sortExits(exits,count);
+
+    puts("\nReachable exits sorted by distance:");
+
+    for(i=0;i<count;i++){
+        printf("%d. %c : %d metres\n",
+            i+1,
+            loc[exits[i].v].id,
+            exits[i].d);
+    }
+
+    int target = exits[0].v;
+
+    Stack path;
+    sinit(&path);
+
+    for(int v=target; v!=-1; v=parent[v])
+        push(&path,v);
+
+    printf("Nearest Exit: %c\n",loc[target].id);
+    printf("Route: ");
+
+    while(!sempty(&path)){
+        printf("%c",loc[pop(&path)].id);
+
+        if(!sempty(&path))
+            printf(" -> ");
+    }
+
+    printf("\nTotal Distance: %d metres\n",d[target]);
+}
+
+void freeGraph(void){
+    int i;
+
+    for(i=0;i<N;i++){
+        Edge *e=graph[i];
+
+        while(e){
+            Edge *t=e;
+            e=e->next;
+            free(t);
+        }
+    }
+}
+
+/* Main */
+int main(){
+
+    Tree *root=NULL;
+
+    for(int i=0;i<N;i++)
+        root=insert(root,i);
+
+    addRoad(0,1,40,1);
+    addRoad(0,2,55,1);
+    addRoad(1,2,20,1);
+    addRoad(1,3,30,0);
+    addRoad(2,4,35,1);
+    addRoad(3,4,28,1);
+    addRoad(3,5,45,1);
+    addRoad(4,5,25,1);
+    addRoad(3,6,35,1);
+
+    int choice,start,mode,u,v;
+    char id;
+
+    do{
+        puts("\n===== CAMPUS NAVIGATION SYSTEM =====");
+        puts("1. Display Locations");
+        puts("2. Display Graph");
+        puts("3. Search Location (BST)");
+        puts("4. BFS (Queue)");
+        puts("5. DFS (Stack)");
+        puts("6. Nearest Safe Exit (Dijkstra)");
+        puts("7. Block Road");
+        puts("8. Reopen Road");
+        puts("0. Exit");
+
+        printf("Choice: ");
+        if(scanf("%d",&choice)!=1)
+            break;
+
+        switch(choice){
+
+        case 1:
+            showLocations();
+            break;
+
+        case 2:
+            showGraph();
+            break;
+
+        case 3:
+            printf("Enter location ID: ");
+            scanf(" %c",&id);
+
+            if(id>='a' && id<='z')
+                id -= 32;
+
+            {
+                Tree *t = search(root,id);
+
+                if(t)
+                    printf("Found: %c - %s%s\n",
+                        loc[t->v].id,
+                        loc[t->v].name,
+                        loc[t->v].safe ?
+                        " (SAFE EXIT)" : "");
+                else
+                    puts("Location not found.");
+            }
+            break;
+
+        case 4:
+        case 5:
+        case 6:
+
+            showLocations();
+
+            printf("Start index (A=0,B=1,C=2,D=3,E=4,X=5,Y=6): ");
+
+            if(scanf("%d",&start)!=1 ||
+               start<0 ||
+               start>=N){
+                puts("Invalid start.");
+                break;
+            }
+
+            printf("Mode (0=Pedestrian, 1=Wheelchair): ");
+
+            if(scanf("%d",&mode)!=1 ||
+               (mode!=0 && mode!=1)){
+                puts("Invalid mode.");
+                break;
+            }
+
+            if(choice==4)
+                BFS(start,mode);
+            else if(choice==5)
+                DFS(start,mode);
+            else
+                dijkstra(start,mode);
+
+            break;
+
+        case 7:
+        case 8:
+
+            showLocations();
+
+            printf("Enter two indexes for road: ");
+
+            if(scanf("%d%d",&u,&v)!=2 ||
+               u<0 || u>=N ||
+               v<0 || v>=N ||
+               u==v){
+                puts("Invalid indexes.");
+            }
+            else{
+                updateRoad(u,v,choice==7);
+            }
+
+            break;
+
+        case 0:
+            puts("Program ended.");
+            break;
+
+        default:
+            puts("Invalid choice.");
+        }
+
+    } while(choice!=0);
+
+    freeGraph();
+    freeTree(root);
+
+    return 0;
+}
