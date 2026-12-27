@@ -1,0 +1,184 @@
+import re
+
+# Each KYC rule stores: (regex_pattern, human_readable_pass_condition)
+KYC_RULES = {
+    "Mobile Number": (
+        r"^[6-9]\d{9}$",
+        "10 digits starting with 6, 7, 8, or 9",
+    ),
+    "PAN Card": (
+        r"^[A-Z]{5}[0-9]{4}[A-Z]$",
+        "5 uppercase letters + 4 digits + 1 uppercase letter (e.g., ABCDE1234F)",
+    ),
+    "IFSC Code": (
+        r"^[A-Z]{4}0[A-Z0-9]{6}$",
+        "4 uppercase bank letters + '0' + 6 alphanumeric chars (e.g., SBIN0001234)",
+    ),
+    "Pincode": (
+        r"^[1-9][0-9]{5}$",
+        "6 digits, cannot start with 0 (e.g., 560111)",
+    ),
+    "KA Vehicle No": (
+        r"^KA[0-9]{2}[A-Z]{1,2}[0-9]{4}$",
+        "'KA' + 2 RTO digits + 1-2 series letters + 4 digits (e.g., KA01AB1234)",
+    ),
+}
+
+
+def validate_field(field_name: str, value: str) -> tuple[bool, str]:
+    """Validates a single field and returns (is_valid, clear_status_message)."""
+    pattern, condition = KYC_RULES[field_name]
+    is_valid = bool(re.fullmatch(pattern, value.strip()))
+    if is_valid:
+        return True, f"VALID   -> Matches rule ({condition})"
+    return False, f"INVALID -> Must be {condition}"
+
+
+def load_applicants(filepath: str) -> list[dict]:
+    """Loads all 20 applicant records from the text file into a list of dicts."""
+    records = []
+    with open(filepath, "r", encoding="utf-8") as file:
+        for line in file:
+            line = line.strip()
+            if not line:
+                continue
+            parts = line.split("|")
+            if len(parts) == 7:
+                records.append({
+                    "app_id": parts[0],
+                    "name": parts[1],
+                    "fields": {
+                        "Mobile Number": parts[2],
+                        "PAN Card": parts[3],
+                        "IFSC Code": parts[4],
+                        "Pincode": parts[5],
+                        "KA Vehicle No": parts[6],
+                    },
+                })
+    return records
+
+
+def validate_applicant(record: dict):
+    """Validates and prints detailed field-by-field results for one applicant."""
+    print("\n" + "-" * 78)
+    print(f"KYC REPORT FOR [{record['app_id']}] {record['name']}")
+    print("-" * 78)
+
+    invalid_fields = []
+    for field_name, value in record["fields"].items():
+        is_valid, msg = validate_field(field_name, value)
+        print(f"  {field_name:<15} : {value:<13} | {msg}")
+        if not is_valid:
+            invalid_fields.append(field_name)
+
+    print("-" * 78)
+    if not invalid_fields:
+        print("RESULT: APPROVED (All 5 KYC documents passed validation)")
+    else:
+        print(f"RESULT: REJECTED -> Invalid field(s): {', '.join(invalid_fields)}")
+    print("-" * 78)
+
+
+def interactive_live_test():
+    """Lets the examiner enter custom valid/invalid inputs for each document type."""
+    print("\n" + "=" * 78)
+    print("INTERACTIVE DOCUMENT VALIDATION (LIVE USER INPUT)")
+    print("=" * 78)
+
+    for field_name, (pattern, condition) in KYC_RULES.items():
+        print(f"\n[{field_name}] Pass Condition: {condition}")
+        user_val = input(f"  Enter {field_name} to test: ")
+        _, msg = validate_field(field_name, user_val)
+        print(f"  Result -> '{user_val.strip()}' is {msg}")
+
+
+def inspect_single_applicant(records: list[dict]):
+    """Displays the 20 applicants and lets the user pick 1 to validate."""
+    print("\n" + "=" * 78)
+    print("SELECT AN APPLICANT FROM FILE (1 to 20)")
+    print("=" * 78)
+    for idx, rec in enumerate(records, start=1):
+        print(f"  {idx:2d}. [{rec['app_id']}] {rec['name']}")
+
+    choice = input("\nEnter applicant number (1-20) or ID (e.g., APP008): ").strip().upper()
+
+    selected = None
+    if choice.isdigit() and 1 <= int(choice) <= len(records):
+        selected = records[int(choice) - 1]
+    else:
+        for rec in records:
+            if rec["app_id"] == choice:
+                selected = rec
+                break
+
+    if selected:
+        validate_applicant(selected)
+    else:
+        print("Invalid selection. Please enter a number between 1 and 20.")
+
+
+def validate_all_applicants(records: list[dict]):
+    """Processes all 20 records from the text file and prints invalid fields for each."""
+    print("\n" + "=" * 78)
+    print(f"BATCH KYC VALIDATION FOR ALL {len(records)} APPLICANTS")
+    print("=" * 78)
+
+    approved = 0
+    rejected = 0
+
+    for rec in records:
+        errors = []
+        for field_name, value in rec["fields"].items():
+            is_valid, _ = validate_field(field_name, value)
+            if not is_valid:
+                _, condition = KYC_RULES[field_name]
+                errors.append(f"{field_name}='{value}' (Must be {condition})")
+
+        if not errors:
+            approved += 1
+            print(f"[{rec['app_id']}] {rec['name']:<17} -> APPROVED (All fields valid)")
+        else:
+            rejected += 1
+            print(f"[{rec['app_id']}] {rec['name']:<17} -> REJECTED ({len(errors)} invalid field(s)):")
+            for err in errors:
+                print(f"         - {err}")
+
+    print("-" * 78)
+    print(f"SUMMARY: Total = {len(records)} | Approved = {approved} | Rejected = {rejected}")
+    print("=" * 78)
+
+
+def main():
+    filepath = "kyc_applicants.txt"
+    try:
+        records = load_applicants(filepath)
+    except FileNotFoundError:
+        print(f"Error: '{filepath}' not found. Keep it in the same folder as this script.")
+        return
+
+    while True:
+        print("\n" + "=" * 78)
+        print("BANK KYC DOCUMENT NUMBER VALIDATOR")
+        print("=" * 78)
+        print("  1. Test Custom User Inputs (Enter valid/invalid values live)")
+        print("  2. Pick 1 Applicant from File (Select 1-20 to inspect)")
+        print("  3. Validate All 20 Applicants from File (Full batch report)")
+        print("  4. Exit")
+
+        option = input("\nChoose an option (1-4): ").strip()
+
+        if option == "1":
+            interactive_live_test()
+        elif option == "2":
+            inspect_single_applicant(records)
+        elif option == "3":
+            validate_all_applicants(records)
+        elif option == "4":
+            print("Exiting KYC Validator.")
+            break
+        else:
+            print("Invalid option. Please choose 1, 2, 3, or 4.")
+
+
+if __name__ == "__main__":
+    main()
