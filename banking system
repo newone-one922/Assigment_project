@@ -1,0 +1,103 @@
+"""
+BANKING SYSTEM using POLYMORPHISM
+
+Every account has calculate_interest() and withdraw(),
+but each account type behaves in its own way.
+"""
+
+
+# ---------- PARENT CLASS ----------
+class Account:
+
+    def __init__(self, owner, balance):
+        self.owner = owner
+        self.balance = balance
+
+    # Same for all accounts
+    def deposit(self, amount):
+        if amount > 0:
+            self.balance += amount
+
+    # Default rule: cannot withdraw more than the balance
+    def withdraw(self, amount):
+        if 0 < amount <= self.balance:
+            self.balance -= amount
+            return True
+        return False
+
+    # Default: no interest. Child classes may override this.
+    def calculate_interest(self):
+        return 0
+
+
+# ---------- SAVINGS ACCOUNT ----------
+class SavingsAccount(Account):
+
+    # OVERRIDING: earns 4% yearly interest
+    def calculate_interest(self):
+        return self.balance * 4 / 100
+
+
+# ---------- CURRENT ACCOUNT ----------
+class CurrentAccount(Account):
+    OVERDRAFT_LIMIT = 5000
+
+    # OVERRIDING: balance may go negative up to the limit
+    def withdraw(self, amount):
+        if 0 < amount <= self.balance + self.OVERDRAFT_LIMIT:
+            self.balance -= amount
+            return True
+        return False
+
+
+# ---------- FIXED DEPOSIT ----------
+class FixedDeposit(Account):
+
+    # OVERRIDING: earns 7% yearly interest
+    def calculate_interest(self):
+        return self.balance * 7 / 100
+
+    # OVERRIDING: withdrawal is blocked until maturity
+    def withdraw(self, amount):
+        return False
+
+
+# ---------- POLYMORPHIC FUNCTION ----------
+# It works with ANY account. It never checks the account type;
+# Python calls the correct method for each object.
+def process(account, amount):
+    success = account.withdraw(amount)
+
+    print(f"{account.owner} ({type(account).__name__})")
+    print(f"  Withdraw {amount}: {'Success' if success else 'Failed'}")
+    print(f"  Balance : {account.balance}")
+    print(f"  Interest: {account.calculate_interest():.2f}")
+
+
+# ---------- MAIN ----------
+if __name__ == "__main__":
+    accounts = [
+        SavingsAccount("Asha", 10000),
+        CurrentAccount("Ravi", 3000),
+        FixedDeposit("Kiran", 50000),
+    ]
+
+    # Same function call, three different behaviours
+    for acc in accounts:
+        process(acc, 5000)
+
+"""
+OUTPUT:
+Asha (SavingsAccount)
+  Withdraw 5000: Success
+  Balance : 5000
+  Interest: 200.00
+Ravi (CurrentAccount)
+  Withdraw 5000: Success
+  Balance : -2000
+  Interest: 0.00
+Kiran (FixedDeposit)
+  Withdraw 5000: Failed
+  Balance : 50000
+  Interest: 3500.00
+"""
