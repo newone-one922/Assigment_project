@@ -1,0 +1,121 @@
+from abc import ABC, abstractmethod
+from typing import Protocol, runtime_checkable
+
+
+# 1. Abstract Base Class defining a common Vehicle interface
+class Vehicle(ABC):
+    def __init__(self, name: str, energy: float, max_energy: float) -> None:
+        self.name = name
+        self.energy = energy
+        self.max_energy = max_energy
+
+    @abstractmethod
+    def move(self, distance_km: float) -> str:
+        """Move the vehicle a given distance and return a status message."""
+        pass
+
+    @abstractmethod
+    def refuel(self, amount: float) -> None:
+        """Replenish the vehicle's energy source."""
+        pass
+
+    def fuel_status(self) -> str:
+        pct = (self.energy / self.max_energy) * 100
+        return f"{self.name}: {pct:.1f}% remaining"
+
+
+# 2. Subtype Polymorphism: Concrete subclasses overriding abstract methods
+class Car(Vehicle):
+    def __init__(self, name: str, fuel_liters: float, tank_size: float) -> None:
+        super().__init__(name, fuel_liters, tank_size)
+        self.km_per_liter = 15.0
+
+    def move(self, distance_km: float) -> str:
+        needed = distance_km / self.km_per_liter
+        if needed <= self.energy:
+            self.energy -= needed
+            return f"[Car] {self.name} drove {distance_km} km on the road (-{needed:.1f} L)."
+        return f"[Car] {self.name} does not have enough petrol for {distance_km} km."
+
+    def refuel(self, amount: float) -> None:
+        self.energy = min(self.max_energy, self.energy + amount)
+        print(f"  -> Pumped petrol into {self.name}. Now at {self.energy:.1f} L.")
+
+
+class ElectricScooter(Vehicle):
+    def __init__(self, name: str, battery_kwh: float, capacity_kwh: float) -> None:
+        super().__init__(name, battery_kwh, capacity_kwh)
+        self.km_per_kwh = 30.0
+
+    def move(self, distance_km: float) -> str:
+        needed = distance_km / self.km_per_kwh
+        if needed <= self.energy:
+            self.energy -= needed
+            return f"[Scooter] {self.name} silently cruised {distance_km} km (-{needed:.2f} kWh)."
+        return f"[Scooter] {self.name} battery too low for {distance_km} km."
+
+    def refuel(self, amount: float) -> None:
+        self.energy = min(self.max_energy, self.energy + amount)
+        print(f"  -> Fast-charged {self.name}. Now at {self.energy:.2f} kWh.")
+
+
+class Airplane(Vehicle):
+    def __init__(self, name: str, jet_fuel: float, max_fuel: float) -> None:
+        super().__init__(name, jet_fuel, max_fuel)
+        self.liters_per_km = 12.0
+
+    def move(self, distance_km: float) -> str:
+        needed = distance_km * self.liters_per_km
+        if needed <= self.energy:
+            self.energy -= needed
+            return f"[Airplane] {self.name} flew {distance_km} km at 35,000 ft (-{needed:.0f} L)."
+        return f"[Airplane] {self.name} needs more jet fuel for a {distance_km} km flight."
+
+    def refuel(self, amount: float) -> None:
+        self.energy = min(self.max_energy, self.energy + amount)
+        print(f"  -> Jet fuel loaded on {self.name}. Now at {self.energy:.0f} L.")
+
+
+# 3. Duck Typing: Does NOT inherit from Vehicle, yet supports the same methods
+class Sailboat:
+    def __init__(self, name: str, wind_knots: float) -> None:
+        self.name = name
+        self.wind_knots = wind_knots
+
+    def move(self, distance_km: float) -> str:
+        if self.wind_knots >= 5:
+            return f"[Sailboat] {self.name} sailed {distance_km} km using {self.wind_knots} kt wind."
+        return f"[Sailboat] {self.name} is stuck — wind is too calm."
+
+    def refuel(self, amount: float) -> None:
+        print(f"  -> {self.name} needs no fuel! Just waiting for wind.")
+
+    def fuel_status(self) -> str:
+        return f"{self.name}: Wind at {self.wind_knots} knots"
+
+
+# 4. Structural Subtyping (Protocol) for type safety
+@runtime_checkable
+class Movable(Protocol):
+    def move(self, distance_km: float) -> str: ...
+    def refuel(self, amount: float) -> None: ...
+    def fuel_status(self) -> str: ...
+
+
+# 5. Polymorphic function & demo execution
+def start_trip(vehicle: Movable, distance_km: float) -> None:
+    print(vehicle.move(distance_km))
+    print(f"  -> Status: {vehicle.fuel_status()}")
+    vehicle.refuel(10.0)
+    print()
+
+
+if __name__ == "__main__":
+    fleet: list[Movable] = [
+        Car("Honda City", fuel_liters=20.0, tank_size=40.0),
+        ElectricScooter("Ather 450X", battery_kwh=3.0, capacity_kwh=3.7),
+        Airplane("IndiGo A320", jet_fuel=15000.0, max_fuel=24000.0),
+        Sailboat("Sea Breeze", wind_knots=12.0),
+    ]
+    for v in fleet:
+        start_trip(v, 30.0)
